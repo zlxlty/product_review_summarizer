@@ -1,158 +1,149 @@
 #!/usr/bin/env python3
-import os
-import logging
+"""
+Video Review Transcriber CLI
+
+A command-line tool for downloading, transcribing, and summarizing product review videos
+from YouTube and Bilibili.
+"""
+
 import argparse
-from datetime import datetime
-from dotenv import load_dotenv
+import sys
+from typing import List
 
-from youtube_search import search_youtube_reviews
-from audio_downloader import download_audio
-from transcriber import transcribe_audio
-from summarizer import summarize_transcript
+from video_transcriber import VideoTranscriber
+from video_transcriber.config import Settings
+from video_transcriber.exceptions import VideoTranscriberError
 
-# Load environment variables
-load_dotenv()
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-def create_output_directories():
-    """Create necessary output directories."""
-    directories = ['audio', 'transcripts', 'summaries']
-    for directory in directories:
-        os.makedirs(directory, exist_ok=True)
-
-def save_text_file(content, filename, directory):
-    """Save text content to a file."""
-    filepath = os.path.join(directory, filename)
-    with open(filepath, 'w', encoding='utf-8') as f:
-        f.write(content)
-    return filepath
-
-def process_video(video_info, api_key):
-    """Process a single video: download, transcribe, and summarize."""
-    video_id = video_info['id']
-    video_title = video_info['title']
-    video_url = video_info['url']
-    
-    logger.info(f"\nProcessing: {video_title}")
-    logger.info(f"Channel: {video_info['channel']}")
-    logger.info(f"Views: {video_info['views']}")
-    
-    # Step 1: Download audio
-    audio_path = download_audio(video_url, video_id)
-    if not audio_path:
-        logger.error(f"Failed to download audio for video: {video_title}")
-        return False
-    
-    # Step 2: Transcribe audio
-    transcript = transcribe_audio(audio_path, api_key)
-    if not transcript:
-        logger.error(f"Failed to transcribe audio for video: {video_title}")
-        return False
-    
-    # Save transcript
-    transcript_filename = f"{video_id}_transcript.txt"
-    transcript_path = save_text_file(
-        f"Video Title: {video_title}\n"
-        f"Channel: {video_info['channel']}\n"
-        f"URL: {video_url}\n"
-        f"Date Processed: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-        f"\n{'='*80}\n\n"
-        f"TRANSCRIPT:\n\n{transcript}",
-        transcript_filename,
-        'transcripts'
-    )
-    logger.info(f"Transcript saved to: {transcript_path}")
-    
-    # Step 3: Generate summary
-    summary = summarize_transcript(transcript, video_title, api_key)
-    if not summary:
-        logger.error(f"Failed to generate summary for video: {video_title}")
-        return False
-    
-    # Save summary
-    summary_filename = f"{video_id}_summary.txt"
-    summary_path = save_text_file(
-        f"Video Title: {video_title}\n"
-        f"Channel: {video_info['channel']}\n"
-        f"URL: {video_url}\n"
-        f"Date Processed: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-        f"\n{'='*80}\n\n"
-        f"SUMMARY:\n\n{summary}",
-        summary_filename,
-        'summaries'
-    )
-    logger.info(f"Summary saved to: {summary_path}")
-    
-    return True
-
-def main():
+def parse_arguments() -> argparse.Namespace:
+    """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description='Download and transcribe YouTube product review videos'
+        description="Download and transcribe product review videos from YouTube or Bilibili",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  %(prog)s "iPhone 15 Pro"                    # Search YouTube (default)
+  %(prog)s "MacBook Pro" --platform bilibili  # Search Bilibili
+  %(prog)s "AirPods" --platform both          # Search both platforms
+  %(prog)s "Sony WH-1000XM5" --max-videos 5   # Process 5 videos per platform
+        """
     )
+    
     parser.add_argument(
-        'product',
+        "product",
         type=str,
-        help='Name of the product to search reviews for'
+        help="Name of the product to search reviews for"
     )
+    
     parser.add_argument(
-        '--max-videos',
+        "--platform",
+        type=str,
+        choices=["youtube", "bilibili", "both"],
+        default="youtube",
+        help="Platform to search on (default: youtube)"
+    )
+    
+    parser.add_argument(
+        "--max-videos",
         type=int,
-        default=3,
-        help='Maximum number of videos to process (default: 3)'
+        default=None,
+        help="Maximum number of videos to process per platform (default: 3)"
     )
+    
     parser.add_argument(
-        '--api-key',
+        "--api-key",
         type=str,
-        help='OpenAI API key (can also be set via OPENAI_API_KEY env variable)'
+        help="OpenAI API key (can also be set via OPENAI_API_KEY env variable)"
     )
     
-    args = parser.parse_args()
+    parser.add_argument(
+        "--log-level",
+        type=str,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        default="INFO",
+        help="Logging level (default: INFO)"
+    )
     
-    # Get API key
-    api_key = args.api_key or os.getenv('OPENAI_API_KEY')
-    if not api_key:
-        logger.error("OpenAI API key not provided. Set OPENAI_API_KEY environment variable or use --api-key")
-        return 1
+    parser.add_argument(
+        "--audio-dir",
+        type=str,
+        help="Directory to save audio files (default: ./audio)"
+    )
     
-    # Create output directories
-    create_output_directories()
+    parser.add_argument(
+        "--transcript-dir",
+        type=str,
+        help="Directory to save transcripts (default: ./transcripts)"
+    )
     
-    # Search for videos
-    logger.info(f"Searching for {args.product} review videos...")
-    videos = search_youtube_reviews(args.product, max_results=args.max_videos)
+    parser.add_argument(
+        "--summary-dir",
+        type=str,
+        help="Directory to save summaries (default: ./summaries)"
+    )
     
-    if not videos:
-        logger.error("No videos found")
-        return 1
+    return parser.parse_args()
+
+
+def get_platforms(platform_arg: str) -> List[str]:
+    """Convert platform argument to list of platforms."""
+    if platform_arg == "both":
+        return ["youtube", "bilibili"]
+    return [platform_arg]
+
+
+def main() -> int:
+    """Main entry point."""
+    args = parse_arguments()
     
-    logger.info(f"Found {len(videos)} videos")
-    
-    # Process each video
-    successful = 0
-    for i, video in enumerate(videos, 1):
-        logger.info(f"\n{'='*80}")
-        logger.info(f"Processing video {i}/{len(videos)}")
+    try:
+        # Create settings with command-line overrides
+        settings = Settings()
         
-        if process_video(video, api_key):
-            successful += 1
+        # Override settings from command line
+        if args.api_key:
+            settings.openai_api_key = args.api_key
+        if args.log_level:
+            settings.log_level = args.log_level
+        if args.audio_dir:
+            settings.audio_dir = settings.base_dir / args.audio_dir
+        if args.transcript_dir:
+            settings.transcript_dir = settings.base_dir / args.transcript_dir
+        if args.summary_dir:
+            settings.summary_dir = settings.base_dir / args.summary_dir
+        if args.max_videos:
+            settings.max_videos = args.max_videos
+        
+        # Create transcriber
+        transcriber = VideoTranscriber(settings)
+        
+        # Get platforms
+        platforms = get_platforms(args.platform)
+        
+        # Run transcription
+        results = transcriber.run(
+            product_name=args.product,
+            platforms=platforms,
+            max_videos=args.max_videos
+        )
+        
+        # Return success if at least one video was processed
+        if results['total_processed'] > 0:
+            return 0
         else:
-            logger.warning(f"Failed to process video: {video['title']}")
-    
-    # Final report
-    logger.info(f"\n{'='*80}")
-    logger.info(f"Processing complete!")
-    logger.info(f"Successfully processed {successful}/{len(videos)} videos")
-    logger.info(f"Audio files saved in: ./audio/")
-    logger.info(f"Transcripts saved in: ./transcripts/")
-    logger.info(f"Summaries saved in: ./summaries/")
-    
-    return 0
+            print("\nNo videos were successfully processed.", file=sys.stderr)
+            return 1
+            
+    except VideoTranscriberError as e:
+        print(f"\nError: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\n\nOperation cancelled by user.", file=sys.stderr)
+        return 130
+    except Exception as e:
+        print(f"\nUnexpected error: {e}", file=sys.stderr)
+        return 1
+
 
 if __name__ == "__main__":
-    exit(main())
+    sys.exit(main())

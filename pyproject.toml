@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "video-transcriber"
+version = "1.0.0"
+description = "A tool for transcribing and summarizing video reviews from YouTube and Bilibili"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [
+    {name = "Your Name", email = "your.email@example.com"},
+]
+keywords = ["youtube", "bilibili", "transcription", "openai", "whisper", "video", "summary"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Operating System :: OS Independent",
+]
+
+dependencies = [
+    "youtube-search-python==1.6.6",
+    "yt-dlp",
+    "openai==1.35.7",
+    "python-dotenv==1.0.1",
+    "pydub==0.25.1",
+    "ffmpeg-python==0.2.0",
+    "httpx==0.24.1",
+    "requests==2.31.0",
+    "beautifulsoup4==4.12.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/yourusername/video-transcriber"
+Documentation = "https://github.com/yourusername/video-transcriber#readme"
+"Bug Tracker" = "https://github.com/yourusername/video-transcriber/issues"
+
+[project.scripts]
+video-transcriber = "main:main"
+
+[tool.setuptools]
+packages = ["video_transcriber", "video_transcriber.platforms", "video_transcriber.core", "video_transcriber.utils", "video_transcriber.config"]
+
+[tool.setuptools.package-data]
+video_transcriber = ["*.txt", "*.md"]
+
+[tool.black]
+line-length = 88
+target-version = ['py38']
+include = '\.pyi?$'
+
+[tool.isort]
+profile = "black"
+line_length = 88
+
+[tool.mypy]
+python_version = "3.8"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+
+[tool.pylint.messages_control]
+disable = "C0330, C0326"
+
+[tool.pylint.format]
+max-line-length = "88"

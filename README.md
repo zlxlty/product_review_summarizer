@@ -1,101 +1,286 @@
-# YouTube Product Review Transcriber
+# Video Review Transcriber
 
-This program searches for YouTube product reviews, downloads their audio, transcribes them using OpenAI's Whisper API, and generates summaries using GPT.
+A professional Python tool for downloading, transcribing, and summarizing product review videos from YouTube and Bilibili. Built with a modular, extensible architecture following industry best practices.
 
 ## Features
 
-- Search YouTube for top product review videos
-- Download audio from YouTube videos
-- Transcribe audio using OpenAI's Whisper API
-- Generate summaries using OpenAI's GPT models
-- Save transcripts and summaries as text files
+- 🎥 **Multi-platform Support**: Search and process videos from YouTube and Bilibili
+- 🎯 **Smart Search**: Automatically tries multiple search terms and fallback methods
+- 🎙️ **Audio Transcription**: Uses OpenAI's Whisper API for accurate transcription
+- 📝 **AI Summarization**: Generates concise summaries using GPT models
+- 🏗️ **Modular Architecture**: Clean, extensible codebase with proper separation of concerns
+- 🔧 **Configurable**: Flexible configuration through environment variables and command-line arguments
+- 📊 **Comprehensive Logging**: Detailed logging for debugging and monitoring
+- 🛡️ **Error Handling**: Robust error handling with graceful fallbacks
 
-## Prerequisites
+## Architecture
+
+The project follows a modular architecture with clear separation of concerns:
+
+```
+video_transcriber/
+├── platforms/          # Platform-specific implementations
+│   ├── base.py        # Abstract base classes
+│   ├── youtube.py     # YouTube implementation
+│   └── bilibili.py    # Bilibili implementation
+├── core/              # Core processing logic
+│   ├── transcriber.py # Main orchestrator
+│   └── processor.py   # Video processing
+├── config/            # Configuration management
+│   └── settings.py    # Settings and validation
+├── utils/             # Utility functions
+│   ├── logger.py      # Logging utilities
+│   └── file_manager.py # File operations
+└── exceptions.py      # Custom exceptions
+```
+
+## Installation
+
+### Prerequisites
 
 - Python 3.8 or higher
 - FFmpeg installed on your system
 - OpenAI API key
 
-## Installation
+### Install FFmpeg
 
-1. Clone this repository or download the files
+```bash
+# macOS
+brew install ffmpeg
 
-2. Install FFmpeg:
-   - macOS: `brew install ffmpeg`
-   - Ubuntu/Debian: `sudo apt-get install ffmpeg`
-   - Windows: Download from [ffmpeg.org](https://ffmpeg.org/download.html)
+# Ubuntu/Debian
+sudo apt-get install ffmpeg
 
-3. Install Python dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
+# Windows
+# Download from https://ffmpeg.org/download.html
+```
 
-4. Set up your OpenAI API key:
-   - Copy `.env.example` to `.env`
-   - Add your OpenAI API key to the `.env` file:
-     ```
-     OPENAI_API_KEY=your_actual_api_key_here
-     ```
+### Install Package
+
+```bash
+# Clone the repository
+git clone https://github.com/yourusername/video-transcriber.git
+cd video-transcriber
+
+# Install in development mode
+pip install -e .
+
+# Or install directly
+pip install .
+```
+
+### Configuration
+
+1. Create a `.env` file in your project root:
+```env
+OPENAI_API_KEY=your_actual_api_key_here
+```
+
+2. Or export as environment variable:
+```bash
+export OPENAI_API_KEY=your_actual_api_key_here
+```
 
 ## Usage
 
-Basic usage:
-```bash
-python main.py "product name"
-```
+### Basic Usage
 
-Example:
 ```bash
+# Search YouTube (default)
 python main.py "iPhone 15 Pro"
+
+# Search Bilibili
+python main.py "iPhone 15 Pro" --platform bilibili
+
+# Search both platforms
+python main.py "MacBook Pro" --platform both
 ```
 
-With options:
+### Advanced Options
+
 ```bash
-# Process only 2 videos
-python main.py "MacBook Pro M3" --max-videos 2
+# Process more videos
+python main.py "Sony WH-1000XM5" --max-videos 5
 
-# Use API key from command line (not recommended for security)
-python main.py "AirPods Pro" --api-key your_api_key
+# Custom directories
+python main.py "AirPods" --audio-dir downloads/audio --transcript-dir output/transcripts
+
+# Debug mode
+python main.py "Tesla Model 3" --log-level DEBUG
+
+# Specify API key via command line (not recommended)
+python main.py "Samsung Galaxy" --api-key your_key_here
 ```
 
-## Output
+### Command-Line Arguments
 
-The program creates three directories:
-- `audio/` - Downloaded audio files (MP3 format)
-- `transcripts/` - Full transcriptions of the videos
-- `summaries/` - AI-generated summaries of the reviews
+| Argument | Description | Default |
+|----------|-------------|---------|
+| `product` | Product name to search for | Required |
+| `--platform` | Platform to search: youtube, bilibili, both | youtube |
+| `--max-videos` | Maximum videos per platform | 3 |
+| `--api-key` | OpenAI API key | From env |
+| `--log-level` | Logging level: DEBUG, INFO, WARNING, ERROR | INFO |
+| `--audio-dir` | Directory for audio files | ./audio |
+| `--transcript-dir` | Directory for transcripts | ./transcripts |
+| `--summary-dir` | Directory for summaries | ./summaries |
+
+## Output Structure
+
+The tool creates three directories:
+
+```
+audio/
+├── VIDEO_ID_1.mp3
+├── VIDEO_ID_2.mp3
+└── ...
+
+transcripts/
+├── VIDEO_ID_1_transcript.txt
+├── VIDEO_ID_2_transcript.txt
+└── ...
+
+summaries/
+├── VIDEO_ID_1_summary.txt
+├── VIDEO_ID_2_summary.txt
+└── ...
+```
 
 Each transcript and summary file includes:
 - Video title
+- Platform
 - Channel name
 - Video URL
-- Processing date
+- Processing timestamp
 - Content (transcript or summary)
 
-## Command Line Arguments
+## API Usage
 
-- `product` (required): Name of the product to search reviews for
-- `--max-videos`: Maximum number of videos to process (default: 3)
-- `--api-key`: OpenAI API key (optional, uses environment variable by default)
+You can also use the package programmatically:
 
-## API Costs
+```python
+from video_transcriber import VideoTranscriber
+from video_transcriber.config import Settings
 
-This program uses:
-- OpenAI Whisper API for transcription (~$0.006 per minute of audio)
-- OpenAI GPT API for summarization (~$0.0005-0.002 per summary)
+# Configure settings
+settings = Settings(
+    openai_api_key="your_api_key",
+    max_videos=5,
+    log_level="INFO"
+)
+
+# Create transcriber
+transcriber = VideoTranscriber(settings)
+
+# Run transcription
+results = transcriber.run(
+    product_name="iPhone 15 Pro",
+    platforms=["youtube", "bilibili"],
+    max_videos=3
+)
+
+# Process results
+print(f"Processed {results['total_processed']} videos")
+print(f"Failed {results['total_failed']} videos")
+```
+
+## Platform-Specific Notes
+
+### YouTube
+- May require cookies for some videos
+- Save cookies as `youtube_cookies.txt` in the project root
+- Supports automatic fallback download methods
+
+### Bilibili
+- Automatically tries multiple search terms (English and Chinese)
+- Supports both API and yt-dlp search methods
+- Some videos may require cookies (`bilibili_cookies.txt`)
 
 ## Troubleshooting
 
-1. **FFmpeg not found error**: Make sure FFmpeg is installed and in your system PATH
-2. **API key error**: Ensure your OpenAI API key is valid and has sufficient credits
-3. **Download errors**: Some videos may be restricted or unavailable
-4. **Large file error**: Videos longer than ~2.5 hours may exceed OpenAI's 25MB limit
-5. **"Sign in to confirm you're not a bot" error**: 
-   - This is YouTube's anti-bot protection
-   - See `export_cookies_guide.md` for solutions
-   - Quick fix: Export YouTube cookies from your browser
-   - Alternative: Manually download audio files and place in `audio/` directory
+### Common Issues
+
+1. **FFmpeg not found**
+   - Ensure FFmpeg is installed and in your PATH
+   - Test with: `ffmpeg -version`
+
+2. **API key errors**
+   - Verify your OpenAI API key is valid
+   - Check you have sufficient credits
+
+3. **Download failures**
+   - Export cookies from your browser
+   - Try using `--platform both` to search multiple platforms
+   - Some videos may be region-restricted
+
+4. **Large file errors**
+   - Videos over 25MB (audio) may fail
+   - The tool will skip these automatically
+
+### Cookie Export
+
+For restricted videos, export cookies:
+
+1. Install browser extension: "Get cookies.txt"
+2. Log into the platform
+3. Export cookies while on the site
+4. Save as `platform_cookies.txt` (e.g., `youtube_cookies.txt`)
+
+## Development
+
+### Running Tests
+
+```bash
+# Install development dependencies
+pip install -e ".[dev]"
+
+# Run tests
+pytest
+
+# Run with coverage
+pytest --cov=video_transcriber
+```
+
+### Code Style
+
+The project uses:
+- Black for code formatting
+- isort for import sorting
+- mypy for type checking
+- pylint for linting
+
+```bash
+# Format code
+black video_transcriber
+
+# Sort imports
+isort video_transcriber
+
+# Type check
+mypy video_transcriber
+
+# Lint
+pylint video_transcriber
+```
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
 
 ## License
 
-This project is for educational purposes. Please respect YouTube's Terms of Service and content creators' rights.
+This project is licensed under the MIT License - see the LICENSE file for details.
+
+## Acknowledgments
+
+- OpenAI for Whisper and GPT APIs
+- yt-dlp developers for the excellent download tool
+- The open-source community
+
+## Disclaimer
+
+This tool is for educational purposes only. Please respect the terms of service of YouTube, Bilibili, and content creators' rights. Always ensure you have permission to download and process video content.
